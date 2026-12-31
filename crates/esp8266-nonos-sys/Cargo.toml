@@ -1,0 +1,9 @@
+[package]
+name = "esp8266-nonos-sys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Hand-written FFI bindings for the Espressif ESP8266 NONOS SDK 3.0.5"
+build = "build.rs"
+links = "esp8266_nonos"

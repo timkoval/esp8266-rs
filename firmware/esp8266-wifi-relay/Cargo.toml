@@ -1,0 +1,30 @@
+[package]
+name = "esp8266-wifi-relay"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "ESP8266 Wi-Fi provisioning and postcard UART relay firmware"
+
+[lib]
+name = "esp8266_wifi_relay"
+path = "src/lib.rs"
+
+[[bin]]
+name = "esp8266-wifi-relay"
+path = "src/main.rs"
+required-features = ["firmware"]
+
+[features]
+default = []
+host-check = []
+firmware = []
+
+[dependencies]
+esp8266-net = { path = "../../crates/esp8266-net" }
+esp8266-nonos-rt = { path = "../../crates/esp8266-nonos-rt" }
+esp8266-nonos-sys = { path = "../../crates/esp8266-nonos-sys" }
+esp8266-wifi = { path = "../../crates/esp8266-wifi" }
+micro-http-server = { path = "../../crates/micro-http-server" }
+nor-config-store = { path = "../../crates/nor-config-store" }
+relay-core = { path = "../../crates/relay-core" }

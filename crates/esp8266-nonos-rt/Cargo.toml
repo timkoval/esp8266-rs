@@ -1,0 +1,11 @@
+[package]
+name = "esp8266-nonos-rt"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "ESP8266 NONOS SDK 3.0.5 runtime: flash, UART, partitions, and allocator"
+
+[dependencies]
+embedded-storage = "=0.3.1"
+esp8266-nonos-sys = { path = "../esp8266-nonos-sys" }

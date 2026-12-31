@@ -1,0 +1,14 @@
+[package]
+name = "relay-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Provisioning, config, and relay HTTP handlers shared by firmware and simulator"
+
+[dependencies]
+heapless = { version = "0.8.0", default-features = false, features = ["serde"] }
+micro-http-server = { path = "../micro-http-server" }
+postcard = { version = "=1.1.3", default-features = false }
+protocol = { path = "../protocol" }
+serde = { version = "1", default-features = false, features = ["derive"] }

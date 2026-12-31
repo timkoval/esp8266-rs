@@ -1,0 +1,17 @@
+[package]
+name = "tui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+description = "Terminal client for provisioning and sending postcard payloads to the ESP8266 relay"
+
+[dependencies]
+crossterm = "0.28.1"
+heapless = { version = "0.8.0", default-features = false, features = ["serde"] }
+protocol = { path = "../protocol" }
+ratatui = "0.29.0"
+
+[dev-dependencies]
+relay-core = { path = "../relay-core" }
+sim = { path = "../sim" }

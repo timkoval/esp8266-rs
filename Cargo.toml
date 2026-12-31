@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/esp8266-nonos-sys",
+    "crates/nor-config-store",
+    "crates/protocol",
+    "crates/micro-http-server",
+    "crates/relay-core",
+    "crates/sim",
+    "crates/tui",
+    "crates/esp8266-net",
+    "crates/esp8266-wifi",
+    "crates/esp8266-nonos-rt",
+    "firmware/esp8266-wifi-relay",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+rust-version = "1.80"
