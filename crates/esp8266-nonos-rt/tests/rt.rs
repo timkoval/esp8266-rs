@@ -21,4 +21,3 @@ fn partition_table_matches_4m_layout() {
     assert_eq!(table[6].addr, 0x3FD000);
     assert_eq!(table[6].size, 0x3000);
 }
-

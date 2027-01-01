@@ -10,7 +10,7 @@ use heapless::String as HString;
 use protocol::{Command, Envelope, PROTOCOL_VERSION};
 use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
-use tui::app::App;
+use tui::app::{parse_slides_script, App};
 use tui::client::{Endpoint, HttpClient};
 
 enum Mode {
@@ -27,6 +27,13 @@ enum Mode {
     Text {
         host: String,
         text: String,
+    },
+    Slides {
+        host: String,
+        script: String,
+        repeat: bool,
+        repeat_count: u32,
+        interval_ms: Option<u32>,
     },
     SetupDevice {
         host: String,
@@ -60,6 +67,44 @@ fn main() {
             }
             headless_send(&host, Command::Text(value))
         }
+        Mode::Slides {
+            host,
+            script,
+            repeat,
+            repeat_count,
+            interval_ms,
+        } => (|| -> Result<(), String> {
+            let slides = match parse_slides_script(&script) {
+                Ok(slides) => slides,
+                Err(err) => {
+                    eprintln!("slides error: {err}");
+                    process::exit(2);
+                }
+            };
+            let default_interval: u32 = slides
+                .iter()
+                .map(|s| {
+                    if s.hold_ms == 0 {
+                        3000
+                    } else {
+                        s.hold_ms as u32
+                    }
+                })
+                .sum::<u32>()
+                .max(1);
+            let interval = interval_ms.unwrap_or(default_interval);
+            let command = Command::Slides {
+                slides: slides.clone(),
+                repeat,
+            };
+            for index in 0..repeat_count {
+                headless_send(&host, command.clone())?;
+                if index + 1 < repeat_count {
+                    std::thread::sleep(std::time::Duration::from_millis(interval as u64));
+                }
+            }
+            Ok(())
+        })(),
         Mode::SetupDevice {
             host,
             ssid,
@@ -80,6 +125,10 @@ fn parse_args() -> Result<Option<Mode>, String> {
     let mut status = false;
     let mut ping = false;
     let mut text: Option<String> = None;
+    let mut slides: Option<String> = None;
+    let mut loop_forever = false;
+    let mut repeat_count: u32 = 1;
+    let mut interval_ms: Option<u32> = None;
     let mut setup_device: Option<(String, String, Option<u32>)> = None;
 
     let mut args = std::env::args().skip(1);
@@ -91,6 +140,7 @@ fn parse_args() -> Result<Option<Mode>, String> {
                      \x20      tui --host HOST --status\n\
                      \x20      tui --host HOST --ping\n\
                      \x20      tui --host HOST --text TEXT\n\
+                     \x20      tui --host HOST --slides \"TOP|BOTTOM|MS;...\" [--loop | --repeat N [--interval MS]]\n\
                      \x20      tui --host HOST --setup-device SSID PASSWORD [BAUD]"
                 );
                 return Ok(None);
@@ -104,6 +154,30 @@ fn parse_args() -> Result<Option<Mode>, String> {
             "--text" => {
                 text = Some(args.next().ok_or("--text needs a value")?);
             }
+            "--slides" => {
+                slides = Some(args.next().ok_or("--slides needs a value")?);
+            }
+            "--repeat" => {
+                let value = args.next().ok_or("--repeat needs a count")?;
+                let count = value
+                    .parse::<u32>()
+                    .map_err(|_| format!("bad repeat count: {value}"))?;
+                if count == 0 {
+                    return Err("--repeat count must be at least 1".into());
+                }
+                repeat_count = count;
+            }
+            "--interval" => {
+                let value = args.next().ok_or("--interval needs milliseconds")?;
+                let ms = value
+                    .parse::<u32>()
+                    .map_err(|_| format!("bad interval: {value}"))?;
+                if ms == 0 {
+                    return Err("--interval must be at least 1 ms".into());
+                }
+                interval_ms = Some(ms);
+            }
+            "--loop" => loop_forever = true,
             "--setup-device" => {
                 let ssid = args.next().ok_or("--setup-device needs SSID")?;
                 let password = args.next().ok_or("--setup-device needs PASSWORD")?;
@@ -121,12 +195,27 @@ fn parse_args() -> Result<Option<Mode>, String> {
         }
     }
 
-    let modes = [status, ping, text.is_some(), setup_device.is_some()]
-        .into_iter()
-        .filter(|v| *v)
-        .count();
+    let modes = [
+        status,
+        ping,
+        text.is_some(),
+        slides.is_some(),
+        setup_device.is_some(),
+    ]
+    .into_iter()
+    .filter(|v| *v)
+    .count();
     if modes > 1 {
-        return Err("choose one of --status, --ping, --text, --setup-device".into());
+        return Err("choose one of --status, --ping, --text, --slides, --setup-device".into());
+    }
+    if (loop_forever || repeat_count > 1 || interval_ms.is_some()) && slides.is_none() {
+        return Err("--repeat/--interval/--loop are only valid with --slides".into());
+    }
+    if loop_forever && repeat_count > 1 {
+        return Err("choose either --loop or --repeat N".into());
+    }
+    if interval_ms.is_some() && repeat_count <= 1 {
+        return Err("--interval needs --repeat N with N > 1".into());
     }
 
     if status {
@@ -143,6 +232,15 @@ fn parse_args() -> Result<Option<Mode>, String> {
         return Ok(Some(Mode::Text {
             host: host.ok_or("--text needs --host")?,
             text,
+        }));
+    }
+    if let Some(script) = slides {
+        return Ok(Some(Mode::Slides {
+            host: host.ok_or("--slides needs --host")?,
+            script,
+            repeat: loop_forever,
+            repeat_count,
+            interval_ms,
         }));
     }
     if let Some((ssid, password, baud)) = setup_device {

@@ -1,12 +1,14 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use heapless::{String as HString, Vec as HVec};
-use protocol::{Command, Envelope, PROTOCOL_VERSION};
+use protocol::{Command, Envelope, Slide, MAX_SLIDES, MAX_SLIDE_LINE, PROTOCOL_VERSION};
 
 use crate::client::{ApiError, Endpoint, HttpClient, StatusResponse};
 
 pub const DEFAULT_SOFTAP_HOST: &str = "192.168.4.1";
 
-pub const COMMAND_KINDS: [&str; 5] = ["Ping", "SetPin", "SetPwm", "Text", "RawBytes"];
+pub const COMMAND_KINDS: [&str; 6] = ["Ping", "SetPin", "SetPwm", "Text", "RawBytes", "Slides"];
+
+pub const DEFAULT_SLIDE_HOLD_MS: u16 = 3000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
@@ -32,6 +34,8 @@ pub struct MainForm {
     pub duty: String,
     pub text: String,
     pub raw_hex: String,
+    pub slides: String,
+    pub repeat: String,
     pub focus: usize,
     pub status: Option<StatusResponse>,
     pub status_error: Option<String>,
@@ -49,6 +53,8 @@ impl MainForm {
             duty: "128".to_string(),
             text: String::new(),
             raw_hex: String::new(),
+            slides: String::new(),
+            repeat: "false".to_string(),
             focus: 0,
             status: None,
             status_error: None,
@@ -63,6 +69,7 @@ impl MainForm {
             2 => 4,
             3 => 3,
             4 => 3,
+            5 => 4,
             _ => 2,
         }
     }
@@ -207,10 +214,8 @@ impl App {
                     self.setup.message = format!("Setup OK: station IP {ip}");
                     let next_host = endpoint.with_ip_keep_port(ip).display();
                     self.main.host = next_host;
-                    self.main.push_log(format!(
-                        "setup OK: {} now at {}",
-                        self.setup.ssid, ip
-                    ));
+                    self.main
+                        .push_log(format!("setup OK: {} now at {}", self.setup.ssid, ip));
                     self.screen = Screen::Main;
                     self.refresh_status();
                 } else {
@@ -368,6 +373,8 @@ fn main_field(main: &mut MainForm) -> Option<&mut String> {
         (3, 2) => Some(&mut main.duty),
         (2, 3) => Some(&mut main.text),
         (2, 4) => Some(&mut main.raw_hex),
+        (2, 5) => Some(&mut main.slides),
+        (3, 5) => Some(&mut main.repeat),
         _ => None,
     }
 }
@@ -400,12 +407,80 @@ fn build_command(main: &MainForm) -> Result<Command, String> {
             let raw = parse_hex_vec(&main.raw_hex)?;
             Ok(Command::RawBytes(raw))
         }
+        5 => {
+            let repeat = match main.repeat.trim().to_ascii_lowercase().as_str() {
+                "true" | "1" | "on" | "yes" | "loop" | "forever" => true,
+                "false" | "0" | "off" | "no" | "" => false,
+                _ => return Err("repeat must be true/false".to_string()),
+            };
+            let slides = parse_slides_script(&main.slides)?;
+            Ok(Command::Slides { slides, repeat })
+        }
         _ => Err("unknown command".to_string()),
     }
 }
 
 fn parse_u8(text: &str) -> Option<u8> {
     text.trim().parse::<u8>().ok()
+}
+
+/// Parse `TOP|BOTTOM|HOLD_MS;...` into up to `MAX_SLIDES` centered slides.
+///
+/// `HOLD_MS` is optional and defaults to 3000 ms; `0` also selects the default.
+/// Each line is limited to 16 bytes because the LCD has 16 columns.
+pub fn parse_slides_script(input: &str) -> Result<HVec<Slide, MAX_SLIDES>, String> {
+    let mut slides = HVec::<Slide, MAX_SLIDES>::new();
+    for raw_frame in input.split(';') {
+        let frame = raw_frame.trim();
+        if frame.is_empty() {
+            continue;
+        }
+        let parts: std::vec::Vec<&str> = frame.split('|').map(str::trim).collect();
+        if parts.len() != 2 && parts.len() != 3 {
+            return Err(format!(
+                "slide '{frame}' must be TOP|BOTTOM or TOP|BOTTOM|HOLD_MS"
+            ));
+        }
+        let top = parts[0];
+        let bottom = parts[1];
+        if top.len() > MAX_SLIDE_LINE || bottom.len() > MAX_SLIDE_LINE {
+            return Err(format!(
+                "slide lines must be <= {MAX_SLIDE_LINE} bytes: '{frame}'"
+            ));
+        }
+        let hold_ms = match parts.get(2).map(|s| s.trim()) {
+            Some(raw) if !raw.is_empty() => {
+                let value = raw
+                    .parse::<u16>()
+                    .map_err(|_| format!("bad slide hold time '{raw}' (0..65535 ms)"))?;
+                if value == 0 {
+                    DEFAULT_SLIDE_HOLD_MS
+                } else {
+                    value
+                }
+            }
+            _ => DEFAULT_SLIDE_HOLD_MS,
+        };
+        let mut top_s = HString::<MAX_SLIDE_LINE>::new();
+        top_s
+            .push_str(top)
+            .map_err(|_| "slide top line is too long".to_string())?;
+        let mut bottom_s = HString::<MAX_SLIDE_LINE>::new();
+        bottom_s
+            .push_str(bottom)
+            .map_err(|_| "slide bottom line is too long".to_string())?;
+        slides
+            .push(Slide {
+                top: top_s,
+                bottom: bottom_s,
+                hold_ms,
+            })
+            .map_err(|_| format!("too many slides (max {MAX_SLIDES})"))?;
+    }
+    if slides.is_empty() {
+        return Err("slides script has no frames".to_string());
+    }
+    Ok(slides)
 }
 
 pub fn parse_hex_vec(text: &str) -> Result<HVec<u8, 128>, String> {
@@ -485,6 +560,41 @@ mod tests {
         form.raw_hex = "01 02".to_string();
         let bytes = parse_hex_vec("01 02").unwrap();
         assert_eq!(build_command(&form).unwrap(), Command::RawBytes(bytes));
+
+        form.kind = 5;
+        form.slides = "*Happy New Year*|2027|2500;Elina|2027".to_string();
+        form.repeat = "true".to_string();
+        let slides = parse_slides_script(&form.slides).unwrap();
+        assert_eq!(slides.len(), 2);
+        assert_eq!(slides[0].hold_ms, 2500);
+        assert_eq!(slides[1].hold_ms, DEFAULT_SLIDE_HOLD_MS);
+        assert_eq!(
+            build_command(&form).unwrap(),
+            Command::Slides {
+                slides,
+                repeat: true
+            }
+        );
+    }
+
+    #[test]
+    fn parses_slide_scripts_and_rejects_bad_input() {
+        let slides = parse_slides_script("Top|Bottom|1500; Second | Third ").unwrap();
+        assert_eq!(slides.len(), 2);
+        assert_eq!(&slides[0].top[..], "Top");
+        assert_eq!(&slides[0].bottom[..], "Bottom");
+        assert_eq!(slides[0].hold_ms, 1500);
+        assert_eq!(&slides[1].top[..], "Second");
+        assert_eq!(&slides[1].bottom[..], "Third");
+        assert_eq!(slides[1].hold_ms, DEFAULT_SLIDE_HOLD_MS);
+
+        assert!(parse_slides_script("").is_err());
+        assert!(parse_slides_script("only one field").is_err());
+        assert!(parse_slides_script("a|b|c|d").is_err());
+        assert!(parse_slides_script("a|b|notanumber").is_err());
+        assert!(parse_slides_script("0123456789ABCDEFG|b").is_err());
+        let seven = "a|b;".repeat(7);
+        assert!(parse_slides_script(&seven).is_err());
     }
 
     #[test]

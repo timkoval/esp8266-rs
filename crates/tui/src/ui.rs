@@ -161,6 +161,20 @@ fn draw_main(frame: &mut Frame, app: &App, area: ratatui::layout::Rect) {
                 false,
             ));
         }
+        5 => {
+            lines.push(field_line(
+                "Slides (TOP|BOTTOM|ms;...)",
+                m.slides.clone(),
+                m.focus == 2,
+                false,
+            ));
+            lines.push(field_line(
+                "Repeat forever (true/false)",
+                m.repeat.clone(),
+                m.focus == 3,
+                false,
+            ));
+        }
         _ => {}
     }
     lines.push(Line::from(""));

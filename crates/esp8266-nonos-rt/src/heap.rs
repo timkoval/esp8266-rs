@@ -13,7 +13,11 @@ const HEADER: usize = 8;
 unsafe impl GlobalAlloc for SdkAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let align = layout.align().max(HEADER);
-        let Some(total) = layout.size().checked_add(align).and_then(|v| v.checked_add(HEADER)) else {
+        let Some(total) = layout
+            .size()
+            .checked_add(align)
+            .and_then(|v| v.checked_add(HEADER))
+        else {
             return ptr::null_mut();
         };
         let raw = mem::pvPortMalloc(total, ptr::null::<c_char>(), 0, false) as *mut u8;

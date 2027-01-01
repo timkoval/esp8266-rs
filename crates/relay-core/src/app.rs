@@ -1,4 +1,6 @@
-use micro_http_server::{dispatch, write_response, HttpError, Method, Request, ResponseWriter, Route};
+use micro_http_server::{
+    dispatch, write_response, HttpError, Method, Request, ResponseWriter, Route,
+};
 use protocol::{encode_frame, FrameError, MAX_FRAME, MAX_PAYLOAD};
 
 use crate::config::{valid_baud, ConfigError, DeviceConfig, DEFAULT_UART_BAUD, MAX_CONFIG_BYTES};
@@ -149,7 +151,12 @@ impl<P: Platform> RelayApp<P> {
         Ok(())
     }
 
-    fn deferred_setup(&mut self, input: &crate::json::SetupInput, baud: u32, out: &mut [u8]) -> usize {
+    fn deferred_setup(
+        &mut self,
+        input: &crate::json::SetupInput,
+        baud: u32,
+        out: &mut [u8],
+    ) -> usize {
         let cfg = DeviceConfig {
             wifi_ssid: input.wifi_ssid.clone(),
             wifi_password: input.wifi_password.clone(),

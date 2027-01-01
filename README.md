@@ -97,8 +97,37 @@ The TUI wraps commands in a `postcard` envelope before POSTing:
 
 ```rust
 Envelope { version: 1, seq: u16, payload: Command }
-Command::{ Ping, SetPin{pin, high}, SetPwm{pin, duty}, Text(heapless::String<64>), RawBytes(heapless::Vec<u8,128>) }
+Command::{
+    Ping,
+    SetPin { pin, high },
+    SetPwm { pin, duty },
+    Text(heapless::String<64>),
+    RawBytes(heapless::Vec<u8, 128>),
+    Slides { slides: heapless::Vec<Slide, 6>, repeat: bool },
+}
+struct Slide { top: heapless::String<16>, bottom: heapless::String<16>, hold_ms: u16 }
 ```
+
+`Slides` lets the sender define arbitrary centered two-line frames and their
+hold times; the receiver runs the sequence without firmware changes. The ESP
+relay forwards these postcard bytes unchanged, so adding slide content needs
+no ESP reflash. Example:
+
+```sh
+# One pass: Happy New Year (3 s), then Elina stays.
+cargo run -p tui -- --host 192.168.1.216 --slides '*Happy New Year*|2027|3000;Elina|2027|3000'
+
+# Host-side repeat: resend the same postcard 10 times, one sequence duration
+# (sum of hold times = 6 s) apart, then stop. Works with existing firmware.
+cargo run -p tui -- --host 192.168.1.216 --slides '*Happy New Year*|2027|3000;Elina|2027|3000' --repeat 10
+
+# Or let the Uno loop the postcard forever (repeat=true in the payload).
+cargo run -p tui -- --host 192.168.1.216 --slides '*Happy New Year*|2027|3000;Elina|2027|3000' --loop
+```
+
+`--repeat N` is purely sender-side: it sends the same envelope N times,
+spaced by the slide sequence duration (`--interval MS` overrides the gap).
+`--loop` sets the postcard's `repeat` flag so the Uno loops on its own.
 
 `--text "HELLO"` therefore arrives as `01 <seq> 03 08 "HELLO" <crc16> 0x00`
 inside the COBS frame, not as JSON. If the receiver only needs text, POST raw
@@ -160,7 +189,7 @@ from either slot. An app image is ~291 KB.
 | `crates/protocol` | postcard `Envelope` schema, COBS + CRC-16/XMODEM framing, `FrameDecoder` |
 | `crates/relay-core` | Platform-independent HTTP API, setup/config/relay routes |
 | `crates/sim` | Host simulator with a virtual UART log |
-| `crates/tui` | ratatui client: interactive UI plus `--status/--ping/--text/--setup-device` |
+| `crates/tui` | ratatui client: interactive UI plus `--status/--ping/--text/--slides/--setup-device` (and sender-side `--repeat N`) |
 | `firmware/esp8266-wifi-relay` | Product firmware binary, linker script, boot glue, event loop |
 | `tools/esp-remote-flash.py` | Standalone remote flashing helper (alternative to Keel) |
 | `docs/sdk-305-abi.md` | Verified struct sizes/offsets for the hand-written SDK bindings |
@@ -263,6 +292,7 @@ cargo run -p tui -- --host 127.0.0.1:8080 --setup-device home secret 115200
 cargo run -p tui -- --host 127.0.0.1:8080 --status
 cargo run -p tui -- --host 127.0.0.1:8080 --ping
 cargo run -p tui -- --host 127.0.0.1:8080 --text "hello"
+cargo run -p tui -- --host 127.0.0.1:8080 --slides 'TOP|BOTTOM|3000;NEXT|BOTTOM|3000' [--loop | --repeat N [--interval MS]]
 ```
 
 On real hardware use `--host 192.168.1.216` (the station IP logged at join).
