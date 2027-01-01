@@ -52,7 +52,12 @@ fn log_heap() {
     if !debug_enabled() {
         return;
     }
-    unsafe { ets_printf(b"relay: heap %u\n\0".as_ptr(), system::system_get_free_heap_size()) };
+    unsafe {
+        ets_printf(
+            b"relay: heap %u\n\0".as_ptr(),
+            system::system_get_free_heap_size(),
+        )
+    };
 }
 
 fn log_sp(tag: &[u8]) {
@@ -110,7 +115,11 @@ pub extern "C" fn user_init() {
         let queue = core::ptr::addr_of_mut!(LOOP_QUEUE) as *mut ETSEvent;
         system::system_os_task(Some(loop_task), LOOP_TASK_PRIORITY, queue, 1)
     };
-    log(if ok { b"relay: task ok\n\0" } else { b"relay: task fail\n\0" });
+    log(if ok {
+        b"relay: task ok\n\0"
+    } else {
+        b"relay: task fail\n\0"
+    });
     esp8266_nonos_rt::boot::on_init_done(init_done);
 }
 
@@ -144,7 +153,11 @@ unsafe extern "C" fn init_done() {
     log_heap();
     log_sp(b"sp: init_done\n\0");
     let posted = system::system_os_post(LOOP_TASK_PRIORITY, 0, 0);
-    log(if posted { b"relay: posted\n\0" } else { b"relay: post fail\n\0" });
+    log(if posted {
+        b"relay: posted\n\0"
+    } else {
+        b"relay: post fail\n\0"
+    });
 }
 
 #[inline(never)]
@@ -216,7 +229,13 @@ impl Runtime {
             result
         };
         log(b"B\n\0");
-        log(if flash_result == esp8266_nonos_sys::flash::SPI_FLASH_RESULT_OK { b"C\n\0" } else { b"D\n\0" });
+        log(
+            if flash_result == esp8266_nonos_sys::flash::SPI_FLASH_RESULT_OK {
+                b"C\n\0"
+            } else {
+                b"D\n\0"
+            },
+        );
         log(b"relay: boot_config...\n\0");
         match self.app.boot_config() {
             Ok(Some(cfg)) => {
@@ -229,7 +248,11 @@ impl Runtime {
             _ => {
                 log(b"relay: starting softap\n\0");
                 let result = self.app.platform_mut().start_softap();
-                log(if result.is_ok() { b"relay: softap ok\n\0" } else { b"relay: softap err\n\0" });
+                log(if result.is_ok() {
+                    b"relay: softap ok\n\0"
+                } else {
+                    b"relay: softap err\n\0"
+                });
                 esp8266_wifi_relay::log_ap_netif_state();
             }
         }
@@ -306,15 +329,18 @@ impl Runtime {
                     }
                     match request_len(&req_buf[..self.req_len]) {
                         Ok(Some(_)) => {
-                            let setup_request = match micro_http_server::Request::parse(&req_buf[..self.req_len]) {
-                                Ok(req) => {
-                                    req.method == micro_http_server::Method::Post
-                                        && req.path == "/setup"
-                                }
-                                Err(_) => false,
-                            };
+                            let setup_request =
+                                match micro_http_server::Request::parse(&req_buf[..self.req_len]) {
+                                    Ok(req) => {
+                                        req.method == micro_http_server::Method::Post
+                                            && req.path == "/setup"
+                                    }
+                                    Err(_) => false,
+                                };
                             if setup_request {
-                                let action = match micro_http_server::Request::parse(&req_buf[..self.req_len]) {
+                                let action = match micro_http_server::Request::parse(
+                                    &req_buf[..self.req_len],
+                                ) {
                                     Ok(req) => self.app.setup_begin(req.body, resp_buf),
                                     Err(_) => relay_core::SetupBegin::Reply(0),
                                 };
@@ -322,7 +348,12 @@ impl Runtime {
                                     relay_core::SetupBegin::Reply(len) => {
                                         self.resp_len = len;
                                         if debug_enabled() {
-                                            unsafe { ets_printf(b"relay: resp %u\n\0".as_ptr(), len as u32) };
+                                            unsafe {
+                                                ets_printf(
+                                                    b"relay: resp %u\n\0".as_ptr(),
+                                                    len as u32,
+                                                )
+                                            };
                                         }
                                         self.resp_off = 0;
                                         self.pending_response = len > 0;
@@ -340,7 +371,12 @@ impl Runtime {
                                     resp_buf,
                                 );
                                 if debug_enabled() {
-                                    unsafe { ets_printf(b"relay: resp %u\n\0".as_ptr(), self.resp_len as u32) };
+                                    unsafe {
+                                        ets_printf(
+                                            b"relay: resp %u\n\0".as_ptr(),
+                                            self.resp_len as u32,
+                                        )
+                                    };
                                 }
                                 self.resp_off = 0;
                                 self.pending_response = self.resp_len > 0;
@@ -431,11 +467,7 @@ fn tcp_state_code(state: esp8266_net::TcpState) -> u8 {
     }
 }
 
-fn build_response(
-    app: &mut RelayApp<DevicePlatform>,
-    raw: &[u8],
-    out: &mut [u8],
-) -> usize {
+fn build_response(app: &mut RelayApp<DevicePlatform>, raw: &[u8], out: &mut [u8]) -> usize {
     let req = match Request::parse(raw) {
         Ok(req) => req,
         Err(_) => {

@@ -6,14 +6,33 @@ use crate::frame::{decode_frame, encode_frame, FrameError, MAX_PAYLOAD};
 pub const PROTOCOL_VERSION: u8 = 1;
 pub const MAX_TEXT: usize = 64;
 pub const MAX_RAW: usize = 128;
+pub const MAX_SLIDES: usize = 6;
+pub const MAX_SLIDE_LINE: usize = 16;
+/// One centered two-line slide shown for `hold_ms` before advancing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Slide {
+    pub top: String<MAX_SLIDE_LINE>,
+    pub bottom: String<MAX_SLIDE_LINE>,
+    pub hold_ms: u16,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
     Ping,
-    SetPin { pin: u8, high: bool },
-    SetPwm { pin: u8, duty: u8 },
+    SetPin {
+        pin: u8,
+        high: bool,
+    },
+    SetPwm {
+        pin: u8,
+        duty: u8,
+    },
     Text(String<MAX_TEXT>),
     RawBytes(Vec<u8, MAX_RAW>),
+    Slides {
+        slides: Vec<Slide, MAX_SLIDES>,
+        repeat: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

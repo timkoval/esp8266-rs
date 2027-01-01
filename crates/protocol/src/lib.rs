@@ -13,5 +13,5 @@ pub use frame::{
 };
 pub use message::{
     decode_message, decode_message_frame, encode_message, encode_message_frame, Command, Envelope,
-    ProtocolError, PROTOCOL_VERSION,
+    ProtocolError, Slide, MAX_SLIDES, MAX_SLIDE_LINE, PROTOCOL_VERSION,
 };

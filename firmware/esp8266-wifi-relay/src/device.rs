@@ -65,8 +65,16 @@ pub fn log_ap_netif_state() {
             log(b"relay: ap netif null\n\0");
             return;
         }
-        log(if (*netif).input.is_some() { b"relay: ap rx set\n\0" } else { b"relay: ap rx MISSING\n\0" });
-        log(if (*netif).linkoutput.is_some() { b"relay: ap tx set\n\0" } else { b"relay: ap tx MISSING\n\0" });
+        log(if (*netif).input.is_some() {
+            b"relay: ap rx set\n\0"
+        } else {
+            b"relay: ap rx MISSING\n\0"
+        });
+        log(if (*netif).linkoutput.is_some() {
+            b"relay: ap tx set\n\0"
+        } else {
+            b"relay: ap tx MISSING\n\0"
+        });
     }
 }
 
@@ -202,8 +210,9 @@ impl DevicePlatform {
             ap_mac = sta_mac;
             ap_mac[5] = ap_mac[5].wrapping_add(1);
         }
-        if debug_enabled() { unsafe {
-            ets_printf(
+        if debug_enabled() {
+            unsafe {
+                ets_printf(
                 b"relay: mac sta %02x:%02x:%02x:%02x:%02x:%02x ap %02x:%02x:%02x:%02x:%02x:%02x\n\0"
                     .as_ptr(),
             sta_mac[0] as u32,
@@ -219,7 +228,8 @@ impl DevicePlatform {
             ap_mac[4] as u32,
             ap_mac[5] as u32,
             );
-        } }
+            }
+        }
         let now = current_instant();
         let seed = (unsafe { system::system_get_chip_id() } as u64)
             ^ (unsafe { system::system_get_time() } as u64);
@@ -306,7 +316,6 @@ impl DevicePlatform {
             self.uart0.set_baud(self.uart_baud);
         }
     }
-
 
     /// Boot into the saved station configuration.
     pub fn start_station(&mut self, cfg: &DeviceConfig) -> Result<(), PlatformError> {
@@ -525,7 +534,10 @@ impl Platform for DevicePlatform {
         if elapsed >= JOIN_TIMEOUT_US {
             log(b"relay: join timeout\n\0");
             let keep_ap = self.join_keep_ap;
-            let err = self.join_error.map(|(e, _)| e).unwrap_or(JoinError::Timeout);
+            let err = self
+                .join_error
+                .map(|(e, _)| e)
+                .unwrap_or(JoinError::Timeout);
             self.fail_join(keep_ap, err);
             return Some(Err(err));
         }
